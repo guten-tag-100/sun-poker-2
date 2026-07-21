@@ -9,6 +9,7 @@ cd "$PROJECT_ROOT"
 
 # export ALL .env vars (incl POKER44_MODEL_* consumed by miner.py for the manifest)
 set -a; source .env; set +a
+export BT_NO_PARSE_CLI_ARGS=false  # bittensor>=10: opt back into CLI arg parsing
 
 # map POKER44_-prefixed identity to the unprefixed names the miner CLI needs
 export WALLET_NAME="${POKER44_WALLET_NAME:?set in .env}"

@@ -20,7 +20,13 @@ def add_args(cls, parser: argparse.ArgumentParser) -> None:
     bt.Axon.add_args(parser)
     
     parser.add_argument("--netuid", type=int, help="Subnet netuid", default=126)
-    
+
+    parser.add_argument(
+        "--neuron.name",
+        type=str,
+        default="miner",
+        help="Neuron name; used for the on-disk neuron working directory.",
+    )
     parser.add_argument(
         "--neuron.device",
         type=str,
@@ -187,7 +193,33 @@ def check_config(cls, config: "bt.Config"):
     #     bt.logging.register_primary_logger(events_logger.name)
 
 
+def _graft_custom_namespaces(cfg: "bt.Config", parser: argparse.ArgumentParser) -> None:
+    """Compat shim for bittensor>=10.
+
+    In bittensor>=10 ``bt.Config(parser=parser)`` only nests bittensor's own arg
+    namespaces (wallet/axon/subtensor/logging/priority) and drops custom args the
+    subnet adds (``--netuid``, ``--neuron.*``, ``--blacklist.*``, ``--wandb.*``).
+    The vendored template predates that change and reads ``config.neuron.*`` etc.,
+    so we re-graft the dropped args (as DefaultMunch namespaces, matching the old
+    missing-key-returns-None behavior) without disturbing bittensor's own values.
+    """
+    parsed, _ = parser.parse_known_args()
+    for dest, value in vars(parsed).items():
+        if "." in dest:
+            head, tail = dest.split(".", 1)
+            node = cfg.get(head)
+            if node is None:
+                node = bt.Config()
+                cfg[head] = node
+            if isinstance(node, dict) and node.get(tail) is None:
+                node[tail] = value
+        elif cfg.get(dest) is None:
+            cfg[dest] = value
+
+
 def config(cls) -> bt.Config:
     parser = argparse.ArgumentParser()
     cls.add_args(parser)
-    return bt.Config(parser=parser)
+    cfg = bt.Config(parser=parser)
+    _graft_custom_namespaces(cfg, parser)
+    return cfg
